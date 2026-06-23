@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Finance Calculator</title>
+  <style>
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      margin: 0;
+      background: #f5f7fa;
+    }
+    .container {
+      max-width: 700px;
+      margin: 40px auto;
+      background: white;
+      border-radius: 12px;
+      padding: 30px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
+    }
+    h1 {
+      text-align: center;
+      margin-bottom: 30px;
+      color: #2d3436;
+    }
+    label {
+      font-weight: 600;
+      margin-top: 15px;
+      display: block;
+      color: #2c3e50;
+    }
+    input, select {
+      width: 100%;
+      padding: 12px;
+      font-size: 1rem;
+      margin-top: 8px;
+      border-radius: 6px;
+      border: 1px solid #ccc;
+    }
+    button {
+      margin-top: 20px;
+      width: 100%;
+      padding: 12px;
+      font-size: 1.1rem;
+      background-color: #3498db;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    button:hover {
+      background-color: #2980b9;
+    }
+    .info, .result {
+      margin-top: 20px;
+      padding: 15px;
+      border-left: 5px solid #3498db;
+      background-color: #ecf5ff;
+      border-radius: 6px;
+    }
+    .result {
+      border-left-color: green;
+      background-color: #eafaf1;
+    }
+    @media (max-width: 600px) {
+      .container {
+        padding: 20px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>📊 Finance Calculator</h1>
+
+    <label for="description">💬 What is this calculation for?</label>
+    <input type="text" id="description" placeholder="e.g. Goa trip, Car loan" />
+
+    <label for="calcType">📂 Select Calculation Type:</label>
+    <select id="calcType">
+      <option value="">-- Select --</option>
+      <option value="spfv">Single Payment Future Value</option>
+      <option value="sppv">Single Payment Present Value</option>
+      <option value="usca">Uniform Series Compound Amount</option>
+      <option value="sfd">Sinking Fund Deposit</option>
+      <option value="uspv">Uniform Series Present Value</option>
+      <option value="crf">Capital Recovery Formula</option>
+    </select>
+
+    <div id="summary" class="info" style="display:none;"></div>
+
+    <form id="inputForm"></form>
+    <button onclick="calculate()">Calculate</button>
+    <div id="result" class="result" style="display:none;"></div>
+  </div>
+
+  <script>
+    const form = document.getElementById("inputForm");
+    const resultBox = document.getElementById("result");
+    const summaryBox = document.getElementById("summary");
+
+    const formulas = {
+      spfv: {
+        fields: ["Present Value (₹)", "Annual Interest Rate (%)", "Years"],
+        calc: ([P, r, n]) => P * Math.pow(1 + r / 100, n),
+        text: (val, [P, r, n], desc) =>
+          `To fund "${desc}", investing ₹${P} at ${r}% annually will grow to ₹${val.toFixed(2)} in ${n} years. That's approx ₹${(val / (n * 12)).toFixed(2)} monthly value.`,
+        summary:
+          "📈 Calculates the future value of a lump sum investment. E.g., ₹1000 today at 5% for 5 years becomes more in the future."
+      },
+      sppv: {
+        fields: ["Future Value Goal (₹)", "Annual Interest Rate (%)", "Years"],
+        calc: ([F, r, n]) => F / Math.pow(1 + r / 100, n),
+        text: (val, [F, r, n], desc) =>
+          `To reach ₹${F} in ${n} years for "${desc}" at ${r}% interest, invest ₹${val.toFixed(2)} today (~₹${(val / (n * 12)).toFixed(2)} per month).`,
+        summary:
+          "💰 Determines how much to invest now to reach a target amount. Ideal for savings planning."
+      },
+      usca: {
+        fields: ["Annual Deposit (₹)", "Annual Interest Rate (%)", "Years"],
+        calc: ([A, r, n]) => A * ((Math.pow(1 + r / 100, n) - 1) / (r / 100)),
+        text: (val, [A, r, n], desc) =>
+          `Saving ₹${A} annually for "${desc}" at ${r}% for ${n} years gives you ₹${val.toFixed(2)} total (~₹${(A / 12).toFixed(2)} monthly).`,
+        summary:
+          "💹 Calculates total amount accumulated from regular deposits. Think recurring deposits or SIP."
+      },
+      sfd: {
+        fields: ["Target Amount (₹)", "Annual Interest Rate (%)", "Years"],
+        calc: ([F, r, n]) => F * (r / 100) / (Math.pow(1 + r / 100, n) - 1),
+        text: (val, [F, r, n], desc) =>
+          `To save ₹${F} in ${n} years for "${desc}", deposit ₹${val.toFixed(2)} yearly (~₹${(val / 12).toFixed(2)} monthly) at ${r}%.`,
+        summary:
+          "🏦 How much to save every year to reach a target future amount. Perfect for long-term goal saving."
+      },
+      uspv: {
+        fields: ["Annual Cash Flow (₹)", "Annual Interest Rate (%)", "Years"],
+        calc: ([A, r, n]) => A * ((1 - Math.pow(1 + r / 100, -n)) / (r / 100)),
+        text: (val, [A, r, n], desc) =>
+          `The value today of receiving ₹${A}/year for "${desc}" over ${n} years at ${r}% is ₹${val.toFixed(2)} (~₹${(val / (n * 12)).toFixed(2)} per month).`,
+        summary:
+          "📉 Used to find the present value of multiple future payments. Great for evaluating pensions or loans."
+      },
+      crf: {
+        fields: ["Loan/Present Value (₹)", "Annual Interest Rate (%)", "Years"],
+        calc: ([P, r, n]) =>
+          P * ((r / 100) * Math.pow(1 + r / 100, n)) / (Math.pow(1 + r / 100, n) - 1),
+        text: (val, [P, r, n], desc) =>
+          `To repay ₹${P} for "${desc}" over ${n} years at ${r}%, pay ₹${val.toFixed(2)} yearly (~₹${(val / 12).toFixed(2)} monthly).`,
+        summary:
+          "💸 Calculates yearly or monthly repayment for a loan or investment. Great for EMI estimation."
+      }
+    };
+
+    document.getElementById("calcType").addEventListener("change", function () {
+      form.innerHTML = "";
+      resultBox.style.display = "none";
+      summaryBox.style.display = "none";
+
+      const selected = formulas[this.value];
+      if (!selected) return;
+
+      summaryBox.innerHTML = selected.summary;
+      summaryBox.style.display = "block";
+
+      selected.fields.forEach((label, idx) => {
+        form.innerHTML += `<label>${label}</label><input type="number" step="any" name="input${idx}" required />`;
+      });
+    });
+
+    function calculate() {
+      const type = document.getElementById("calcType").value;
+      const desc = document.getElementById("description").value || "(no description)";
+      const selected = formulas[type];
+      if (!selected) return;
+
+      const values = Array.from(form.querySelectorAll("input")).map(inp => parseFloat(inp.value));
+      if (values.some(isNaN)) {
+        alert("⚠ Please fill in all fields with valid numbers.");
+        return;
+      }
+
+      const result = selected.calc(values);
+      resultBox.innerHTML = selected.text(result, values, desc);
+      resultBox.style.display = "block";
+
+      // Save to local storage
+      const history = JSON.parse(localStorage.getItem("financeCalcHistory") || "[]");
+      history.push({
+        type,
+        desc,
+        values,
+        result: result.toFixed(2),
+        date: new Date().toLocaleString()
+      });
+      localStorage.setItem("financeCalcHistory", JSON.stringify(history));
+    }
+  </script>
+</body>
+</html>
